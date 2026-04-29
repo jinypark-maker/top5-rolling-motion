@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Top 5 Rolling · Motion Prototype</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{
+    background:#1a1a1a;color:#fff;
+    font-family:'SF Pro Text','SF Pro','Hiragino Sans','Yu Gothic','Helvetica Neue',sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+    padding:100px 24px 150px;
+  }
+  body.hide-cursor, body.hide-cursor *{
+    cursor:none !important;
+  }
+  .row-wrap{
+    display:flex;flex-direction:row;align-items:flex-start;justify-content:center;
+    gap:80px;flex-wrap:nowrap;overflow-x:auto;
+    padding-bottom:20px;
+    min-height:1150px;
+  }
+
+  .stage{
+    width:215px;height:480px;flex-shrink:0;
+    position:relative;
+  }
+  .stage-inner{
+    transform:scale(0.55);transform-origin:top left;
+    position:absolute;top:0;left:0;
+    display:flex;flex-direction:column;align-items:center;gap:10px;
+    width:391px;
+  }
+  .stage-label{font-size:10px;letter-spacing:1.5px;color:rgba(255,255,255,.4);text-transform:uppercase;font-weight:700;}
+
+  /* Full size version - 1089px */
+  .stage-full{
+    width:375px;flex-shrink:0;
+    position:relative;
+  }
+  .stage-full-inner{
+    display:flex;flex-direction:column;align-items:center;
+  }
+  .stage-full .phone{
+    height:1089px;
+  }
+  .stage-full .feed{
+    height:1089px;
+  }
+  .stage-full-label{
+    font-size:12px;letter-spacing:1.5px;color:rgba(255,255,255,.4);
+    text-transform:uppercase;font-weight:700;
+    text-align:center;margin-bottom:20px;
+  }
+
+  /* First view version - 812px */
+  .stage-first{
+    width:375px;flex-shrink:0;
+    position:relative;
+  }
+  .stage-first-inner{
+    display:flex;flex-direction:column;align-items:center;
+  }
+  .stage-first .phone{
+    height:812px;
+  }
+  .stage-first .feed{
+    height:812px;
+  }
+  .stage-first-label{
+    font-size:12px;letter-spacing:1.5px;color:rgba(255,255,255,.4);
+    text-transform:uppercase;font-weight:700;
+    text-align:center;margin-bottom:20px;
+  }
+
+  /* ─── Phone container — 베젤 없이 사각형 ─── */
+  .phone{
+    width:375px;height:812px;
+    background:#FFFFFF;
+    position:relative;overflow:hidden;
+    border-radius:30px;
+  }
+  .feed{
+    width:100%;height:100%;
+    -webkit-overflow-scrolling:touch;
+    padding:0;
+    background:#FFFFFF;
+    display:flex;
+    flex-direction:column;
+  }
+  .scroll-content{
+    flex:1;
+    overflow-y:auto;
+    scrollbar-width:none; /* Firefox */
+    -webkit-overflow-scrolling:touch; /* iOS 모멘텀 스크롤 */
+    overscroll-behavior:contain; /* 바운스 제한 */
+    transform:translateZ(0); /* GPU 가속 */
+    backface-visibility:hidden; /* 렌더링 최적화 */
+  }
+  .scroll-content::-webkit-scrollbar{display:none;} /* Chrome/Safari */
+  .ui-top{
+    width:100%;display:block;
+    margin-bottom:10px; /* 1↔2 마진 10pt */
+    background:#fff;
+  }
+  .ui-middle{
+    width:100%;display:block;padding-left:16px; /* 좌측 16pt만 */
+  }
+  .ui-middle img{width:100%;display:block;}
+  .ui-bottom{
+    width:100%;display:block;padding:0 16px; /* 좌우 16pt */
+    margin-top:24px; /* 랭킹카드 ↔ 피드 마진 24pt */
+  }
+  .ui-bottom img{width:100%;display:block;}
+  .card-wrap{
+    margin:22px 16px 0 16px; /* 상단 22pt, 좌우 16pt */
+  }
+  /* 하단 네비게이션 — 이미지 자체에 투명/흰 영역 포함됨 */
+  .bottom-nav{
+    position:absolute;bottom:0;left:0;right:0;
+    z-index:10;display:block;
+    background:transparent;
+  }
+  .bottom-nav img{width:100%;display:block;}
+
+  /* ─── 카드 컨테이너 (Figma: bg #f8f8f8, w 343, rounded 10, total 444) ─── */
+  .card{
+    width:100%;background:#f8f8f8;border-radius:10px;overflow:hidden;
+    display:flex;flex-direction:column;
+  }
+
+  /* ─── UNIT (각 rank가 fold/expanded 둘 다 가짐, 부드러운 전환용) ─── */
+  .unit{
+    position:relative;width:100%;overflow:hidden;
+    transition:height .8s cubic-bezier(.25, .46, .45, .94);
+    height:49px;flex-shrink:0;
+    border-radius:10px;
+  }
+  /* edge (1,5)는 244px, middle (2,3,4)은 240px */
+  .unit.active.edge{height:244px;}
+  .unit.active.middle{height:240px;}
+  /* 5번 fold 하단에 4px 추가 */
+  .unit.last-unit:not(.active){margin-bottom:4px;}
+  /* 활성 직전 카드는 fold 동일 49px (흰선 갭 제거) */
+  .unit.before-active{height:49px;}
+
+  .unit-fold-layer{
+    position:absolute;inset:0;
+    transition:none;
+    opacity:1;
+    will-change:opacity;
+  }
+  .unit.active .unit-fold-layer{opacity:0;pointer-events:none;}
+
+  .unit-expanded-layer{
+    position:absolute;top:0;left:0;right:0;
+    transition:opacity .6s cubic-bezier(.4, 0, .2, 1) .15s;
+    opacity:0;pointer-events:none;
+    will-change:opacity;
+  }
+  .unit.active .unit-expanded-layer{opacity:1;pointer-events:auto;}
+
+  /* Top group of fold rows (above expanded) */
+  .top-group{
+    display:flex;flex-direction:column;
+    padding-bottom:4px;
+  }
+  .top-group:empty{padding:0;}
+
+  /* Bottom group of fold rows (below expanded) */
+  .bottom-group{
+    display:flex;flex-direction:column;
+    padding-bottom:4px;
+  }
+  .bottom-group:empty{padding:0;}
+
+  /* ─── Fold row (Figma): 49px total = pt 10 + content 31 + spacer 7 + divider 1 ─── */
+  .fold-row{
+    width:343px;
+    display:flex;flex-direction:column;
+    transition:none;
+  }
+  .fold-row-content{
+    padding:10px 18px 0;
+    display:flex;height:41px;align-items:center;justify-content:space-between;
+  }
+  .fold-row-content > .left{
+    display:flex;gap:16px;align-items:center;color:#131313;
+    flex:1;min-width:0;
+  }
+  .fold-rank{
+    font-family:'SF Pro Text','SF Pro',sans-serif;
+    font-style:italic;font-weight:600;font-size:15px;line-height:30px;
+    letter-spacing:-0.75px;width:12px;flex-shrink:0;
+  }
+  .fold-title-text{
+    font-family:'SF Pro','SF Pro Text',sans-serif;
+    font-weight:400;font-size:13px;
+    color:#131313;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    font-variation-settings:'wdth' 100;
+  }
+  .fold-row-content > .right{
+    display:flex;gap:9px;align-items:center;
+    flex-shrink:0;margin-left:8px;
+  }
+  .fold-thumb{
+    width:40px;height:23px;border-radius:4px;flex-shrink:0;
+    overflow:hidden;position:relative;
+    border:0.5px solid rgba(0,0,0,0.1);
+  }
+  .fold-thumb img{
+    width:100%;height:100%;object-fit:cover;display:block;
+  }
+  .chevron{
+    width:8px;height:5px;flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .chevron svg{width:100%;height:100%;display:block;}
+  .fold-divider{
+    height:1px;width:307px;background:rgba(0,0,0,0.04);
+    margin:7px auto 0;
+  }
+  /* 활성 직전 unit (top group의 마지막) 및 카드 마지막 unit은 divider 투명 */
+  .unit.before-active .fold-divider,
+  .unit.last-unit .fold-divider{background:transparent;}
+
+  /* ─── Expanded Card (Figma: title 48 + hero 196 = 244) ─── */
+  .expanded{
+    width:343px;flex-shrink:0;position:relative;
+    border-radius:10px;overflow:hidden;
+  }
+
+  .expanded-title{
+    display:flex;flex-direction:column;height:48px;
+    align-items:flex-start;justify-content:center;
+    padding:9px 192px 9px 18px;
+    width:100%;position:absolute;top:0;left:0;right:0;
+    z-index:2;
+  }
+  .expanded-title-inner{
+    display:flex;gap:16px;align-items:center;color:#fff;
+    height:30px;white-space:nowrap;
+  }
+  /* 숫자 먼저 나타남 */
+  .expanded-rank{
+    opacity:0;
+    transform:translateX(-10px);
+  }
+  .unit.active .expanded-rank{
+    opacity:1;
+    transform:translateX(0);
+    transition:opacity .5s cubic-bezier(.4, 0, .2, 1) .3s,
+               transform .5s cubic-bezier(.4, 0, .2, 1) .3s;
+  }
+  /* 텍스트는 나중에 나타남 */
+  .expanded-title-text{
+    opacity:0;
+    transform:translateX(-10px);
+  }
+  .unit.active .expanded-title-text{
+    opacity:1;
+    transform:translateX(0);
+    transition:opacity .5s cubic-bezier(.4, 0, .2, 1) .45s,
+               transform .5s cubic-bezier(.4, 0, .2, 1) .45s;
+  }
+  .expanded-rank{
+    font-family:'SF Pro Text','SF Pro',sans-serif;
+    font-style:italic;font-weight:900;font-size:20px;line-height:30px;
+    letter-spacing:-1px;
+  }
+  .expanded-title-text{
+    font-family:'SF Pro','SF Pro Text',sans-serif;
+    font-weight:700;font-size:15px;line-height:normal;
+    font-variation-settings:'wdth' 100;
+  }
+
+  /* ─── 3가지 인터랙션 컨셉 (각각 인트로 + 전환 모션) ─── */
+
+  /* 공통 트랜지션 */
+  .motion-base .unit{ transition:height .8s cubic-bezier(0, 0, 0.2, 1); }
+
+  /* ──────── M2 WIPE UP — 아래→위 마스크 (확장만) ──────── */
+  .motion-wipedown .unit-fold-layer{
+    transition:none;
+  }
+  .motion-wipedown .unit.active .unit-fold-layer{
+    opacity:0;
+  }
+  .motion-wipedown .unit-expanded-layer{
+    transition:clip-path .7s cubic-bezier(.2, .8, .3, 1) .05s, opacity .4s cubic-bezier(.4, 0, .2, 1) .15s;
+    clip-path:inset(100% 0 0 0);opacity:0;
+  }
+  .motion-wipedown .unit.active .unit-expanded-layer{
+    clip-path:inset(0 0 0 0);opacity:1;
+  }
+
+  /* ──────── M3 WIPE UP — 아래→위 마스크 ──────── */
+  .motion-wipeup .unit-fold-layer{
+    transition:clip-path .5s cubic-bezier(.32,.72,0,1), opacity .3s ease;
+    clip-path:inset(0 0 0 0);
+  }
+  .motion-wipeup .unit.active .unit-fold-layer{
+    clip-path:inset(100% 0 0 0);opacity:0;
+  }
+  .motion-wipeup .unit-expanded-layer{
+    transition:clip-path .55s cubic-bezier(.32,.72,0,1) .05s, opacity .3s ease .1s;
+    clip-path:inset(100% 0 0 0);opacity:0;
+  }
+  .motion-wipeup .unit.active .unit-expanded-layer{
+    clip-path:inset(0 0 0 0);opacity:1;
+  }
+
+  /* ──────── M4 IRIS — 가운데에서 원형 확장 ──────── */
+  .motion-iris .unit-fold-layer{
+    transition:clip-path .55s cubic-bezier(.32,.72,0,1), opacity .35s ease;
+    clip-path:circle(120% at 50% 50%);
+  }
+  .motion-iris .unit.active .unit-fold-layer{
+    clip-path:circle(0% at 50% 50%);opacity:0;
+  }
+  .motion-iris .unit-expanded-layer{
+    transition:clip-path .6s cubic-bezier(.32,.72,0,1), opacity .3s ease .1s;
+    clip-path:circle(0% at 50% 50%);opacity:0;
+  }
+  .motion-iris .unit.active .unit-expanded-layer{
+    clip-path:circle(120% at 50% 50%);opacity:1;
+  }
+
+  /* ──────── M5 CURTAIN — 가운데에서 좌우로 열림 ──────── */
+  .motion-curtain .unit-fold-layer{
+    transition:clip-path .5s cubic-bezier(.32,.72,0,1), opacity .35s ease;
+    clip-path:inset(0 0 0 0);
+  }
+  .motion-curtain .unit.active .unit-fold-layer{
+    clip-path:inset(0 50% 0 50%);opacity:0;
+  }
+  .motion-curtain .unit-expanded-layer{
+    transition:clip-path .55s cubic-bezier(.32,.72,0,1) .05s, opacity .3s ease .1s;
+    clip-path:inset(0 50% 0 50%);opacity:0;
+  }
+  .motion-curtain .unit.active .unit-expanded-layer{
+    clip-path:inset(0 0 0 0);opacity:1;
+  }
+
+  /* ──────── M6 DIAGONAL — 대각선 wipe ──────── */
+  .motion-diagonal .unit-fold-layer{
+    transition:clip-path .55s cubic-bezier(.32,.72,0,1), opacity .35s ease;
+    clip-path:polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .motion-diagonal .unit.active .unit-fold-layer{
+    clip-path:polygon(0 0, 0 0, 0 100%, 0 100%);opacity:0;
+  }
+  .motion-diagonal .unit-expanded-layer{
+    transition:clip-path .55s cubic-bezier(.32,.72,0,1) .05s, opacity .3s ease .1s;
+    clip-path:polygon(100% 0, 100% 0, 100% 100%, 100% 100%);opacity:0;
+  }
+  .motion-diagonal .unit.active .unit-expanded-layer{
+    clip-path:polygon(0 0, 100% 0, 100% 100%, 0 100%);opacity:1;
+  }
+
+  /* ──────── M7 FLIP 3D — X축 회전 카드 플립 ──────── */
+  .motion-flip .unit{
+    perspective:1000px;
+  }
+  .motion-flip .unit-fold-layer{
+    transition:transform .55s cubic-bezier(.32,.72,0,1), opacity .3s ease;
+    transform-origin:center top;backface-visibility:hidden;
+  }
+  .motion-flip .unit.active .unit-fold-layer{
+    transform:rotateX(-90deg);opacity:0;
+  }
+  .motion-flip .unit-expanded-layer{
+    transition:transform .55s cubic-bezier(.32,.72,0,1) .1s, opacity .3s ease .1s;
+    transform:rotateX(90deg);transform-origin:center top;backface-visibility:hidden;
+    opacity:0;
+  }
+  .motion-flip .unit.active .unit-expanded-layer{
+    transform:rotateX(0);opacity:1;
+  }
+
+  /* ──────── M8 PAGE TURN — Y축 회전, 종이 넘김 ──────── */
+  .motion-pageturn .unit{ perspective:1500px; }
+  .motion-pageturn .unit-fold-layer{
+    transition:transform .55s cubic-bezier(.32,.72,0,1), opacity .3s ease;
+    transform-origin:left center;backface-visibility:hidden;
+  }
+  .motion-pageturn .unit.active .unit-fold-layer{
+    transform:rotateY(-110deg);opacity:0;
+  }
+  .motion-pageturn .unit-expanded-layer{
+    transition:transform .55s cubic-bezier(.32,.72,0,1) .1s, opacity .3s ease .1s;
+    transform:rotateY(110deg);transform-origin:right center;backface-visibility:hidden;
+    opacity:0;
+  }
+  .motion-pageturn .unit.active .unit-expanded-layer{
+    transform:rotateY(0);opacity:1;
+  }
+
+  /* ──────── M9 ZOOM — uniform scale (확장만) ──────── */
+  .motion-zoom .unit-fold-layer{
+    transition:none;
+  }
+  .motion-zoom .unit.active .unit-fold-layer{
+    opacity:0;
+  }
+  .motion-zoom .unit-expanded-layer{
+    transition:transform .7s cubic-bezier(.34, 1.2, .64, 1), opacity .45s cubic-bezier(.4, 0, .2, 1) .05s;
+    transform:scale(.15);transform-origin:85% 20%;opacity:0;
+  }
+  .motion-zoom .unit.active .unit-expanded-layer{
+    transform:scale(1);opacity:1;
+  }
+
+  /* ──────── M11 SHARED — 공유 요소 모핑 (확장만) ──────── */
+  .motion-shared{}
+  .motion-shared .card{position:relative;}
+  .motion-shared .unit-fold-layer .fold-thumb{visibility:hidden;}  /* 원본 thumb 숨김 */
+  .motion-shared .unit-expanded-layer .hero{visibility:hidden;}    /* 원본 hero 숨김 */
+  .motion-shared .unit-fold-layer{transition:none;}
+  .motion-shared .unit.active .unit-fold-layer{opacity:0;}
+  .motion-shared .unit-expanded-layer{transition:opacity .5s cubic-bezier(.4, 0, .2, 1) .25s;opacity:0;}
+  .motion-shared .unit.active .unit-expanded-layer{opacity:1;}
+  /* 카드 위에 떠있는 morph 이미지 레이어 */
+  .morph-overlay{
+    position:absolute;inset:0;pointer-events:none;z-index:5;
+  }
+  .morph-image{
+    position:absolute;
+    transition:top .7s cubic-bezier(.34, 1.1, .64, 1),
+               left .7s cubic-bezier(.34, 1.1, .64, 1),
+               width .7s cubic-bezier(.34, 1.1, .64, 1),
+               height .7s cubic-bezier(.34, 1.1, .64, 1),
+               border-radius .7s cubic-bezier(.34, 1.1, .64, 1);
+    overflow:hidden;
+  }
+  .morph-image img{
+    width:100%;height:100%;object-fit:cover;display:block;
+  }
+
+  /* ──────── M12 MORPH LITE — 배경색+썸네일 확장 (나가는 모션 없음) ──────── */
+  .motion-morphlite .unit-fold-layer{
+    transition:opacity .5s cubic-bezier(.4, 0, .2, 1);
+  }
+  .motion-morphlite .unit.active .unit-fold-layer{
+    opacity:0;
+    transition:none;
+  }
+  .motion-morphlite .unit-expanded-layer{
+    opacity:0;
+  }
+  .motion-morphlite .unit.active .unit-expanded-layer{
+    opacity:1;
+    transition:opacity .4s cubic-bezier(.4, 0, .2, 1) .1s;
+  }
+  /* 배경색은 inline style로 rank.titleBg 적용 */
+  .motion-morphlite .expanded{
+    transition:background .6s cubic-bezier(.25, .46, .45, .94);
+  }
+  /* 썸네일→hero 확장 (상하 방향만, 좌우 없음) */
+  .motion-morphlite .hero{
+    top:17px;
+    left:0;
+    width:343px;
+    height:23px;
+    border-radius:4px;
+    transition:none;
+  }
+  .motion-morphlite .unit.active .hero{
+    top:46px;
+    left:0;
+    width:343px;
+    border-radius:0 0 10px 10px;
+    transition:top .7s cubic-bezier(.25, .46, .45, .94) .1s,
+               height .7s cubic-bezier(.25, .46, .45, .94) .1s,
+               border-radius .7s cubic-bezier(.25, .46, .45, .94) .1s;
+  }
+  .motion-morphlite .hero.edge{height:23px;}
+  .motion-morphlite .unit.active .hero.edge{height:196px;}
+  .motion-morphlite .hero.middle{height:23px;}
+  .motion-morphlite .unit.active .hero.middle{height:192px;}
+
+  /* ──────── M13 DUAL WIPE — 타이틀↑ 이미지↓ 반대 방향 확장 (확장만) ──────── */
+  .motion-dualwipe .unit-fold-layer{
+    transition:none;
+  }
+  .motion-dualwipe .unit.active .unit-fold-layer{opacity:0;}
+  .motion-dualwipe .unit-expanded-layer{
+    transition:opacity .3s cubic-bezier(.4, 0, .2, 1) .15s;
+    opacity:0;
+  }
+  .motion-dualwipe .unit.active .unit-expanded-layer{opacity:1;}
+  /* 타이틀: 아래에서 위로 height 확장, 상단 r값 유지 */
+  .motion-dualwipe .expanded-title{
+    height:0;
+    overflow:hidden;
+    border-radius:10px 10px 0 0;
+    transition:height .7s cubic-bezier(.25, .46, .45, .94);
+  }
+  .motion-dualwipe .unit.active .expanded-title{
+    height:48px;
+  }
+  .motion-dualwipe .expanded-title-inner{
+    margin-top:auto;
+    margin-bottom:9px;
+  }
+  .motion-dualwipe .unit.active .expanded-title-inner{
+    margin-top:0;
+  }
+  /* 이미지: 위에서 아래로 height 확장, 하단 r값 유지 */
+  .motion-dualwipe .hero{
+    height:0;
+    overflow:hidden;
+    border-radius:0 0 10px 10px;
+    transition:height .7s cubic-bezier(.25, .46, .45, .94) .1s;
+  }
+  .motion-dualwipe .unit.active .hero.edge{
+    height:196px;
+  }
+  .motion-dualwipe .unit.active .hero.middle{
+    height:192px;
+  }
+
+  /* ──────── M14 TEXT MORPH — 리스트 타이틀이 커지면서 색깔 타이틀로 변신 ──────── */
+  .motion-textmorph .unit-fold-layer{
+    transition:none;
+  }
+  .motion-textmorph .unit.active .unit-fold-layer{opacity:0;}
+  .motion-textmorph .unit-expanded-layer{
+    opacity:0;
+  }
+  .motion-textmorph .unit.active .unit-expanded-layer{
+    opacity:1;
+    transition:opacity .4s cubic-bezier(.4, 0, .2, 1) .15s;
+  }
+
+
+  /* fold 텍스트가 커지면서 expanded 위치로 이동 */
+  .motion-textmorph .fold-title-text{
+    transition:transform .7s cubic-bezier(.34, 1.15, .64, 1);
+    transform-origin:left center;
+    transform:scale(1);
+  }
+  .motion-textmorph .fold-rank{
+    transition:transform .7s cubic-bezier(.34, 1.15, .64, 1);
+    transform-origin:left center;
+    transform:scale(1);
+  }
+  .motion-textmorph .unit.active .fold-title-text{
+    transform:scale(1.15);
+  }
+  .motion-textmorph .unit.active .fold-rank{
+    transform:scale(1.33);
+  }
+
+  /* expanded 텍스트 모션은 상위 expanded-title-inner에서 처리 */
+
+  /* 썸네일: 사라지면서 이미지로 */
+  .motion-textmorph .fold-thumb{
+    opacity:1;
+    transition:opacity .4s cubic-bezier(.4, 0, .2, 1) .1s;
+  }
+  .motion-textmorph .unit.active .fold-thumb{
+    opacity:0;
+    transition:opacity .4s cubic-bezier(.4, 0, .2, 1) 0s;
+  }
+  /* hero 배경 투명 유지 */
+  .motion-textmorph .hero{
+    background:transparent !important;
+  }
+
+  /* ──────── M14-B TEXT MORPH CENTER — 중앙에서 위아래로 펼쳐지는 버전 ──────── */
+  .motion-textmorph-center .unit-fold-layer{
+    transition:none;
+  }
+  .motion-textmorph-center .unit.active .unit-fold-layer{opacity:0;}
+  .motion-textmorph-center .unit-expanded-layer{
+    opacity:0;
+  }
+  .motion-textmorph-center .unit.active .unit-expanded-layer{
+    opacity:1;
+    transition:opacity .4s cubic-bezier(.4, 0, .2, 1) .15s;
+  }
+
+
+  /* fold 텍스트가 커지면서 expanded 위치로 이동 */
+  .motion-textmorph-center .fold-title-text{
+    transition:transform .7s cubic-bezier(.34, 1.15, .64, 1);
+    transform-origin:left center;
+    transform:scale(1);
+  }
+  .motion-textmorph-center .fold-rank{
+    transition:transform .7s cubic-bezier(.34, 1.15, .64, 1);
+    transform-origin:left center;
+    transform:scale(1);
+  }
+  .motion-textmorph-center .unit.active .fold-title-text{
+    transform:scale(1.15);
+  }
+  .motion-textmorph-center .unit.active .fold-rank{
+    transform:scale(1.33);
+  }
+
+  /* 썸네일 */
+  .motion-textmorph-center .fold-thumb{
+    opacity:1;
+    transition:opacity .4s cubic-bezier(.4, 0, .2, 1) .1s;
+  }
+  .motion-textmorph-center .unit.active .fold-thumb{
+    opacity:0;
+    transition:opacity .4s cubic-bezier(.4, 0, .2, 1) 0s;
+  }
+
+  /* 이미지: 중앙에서 위아래로 펼쳐지기 */
+  .motion-textmorph-center .hero{
+    clip-path:inset(50% 0 50% 0);
+    transition:clip-path .7s cubic-bezier(.34, 1.15, .64, 1);
+  }
+  .motion-textmorph-center .unit.active .hero{
+    clip-path:inset(0 0 0 0);
+  }
+
+  /* ──────── M10 STRIPE — 가로 스트라이프 마스크 ──────── */
+  .motion-stripe .unit-fold-layer{
+    transition:mask-position .55s cubic-bezier(.32,.72,0,1), opacity .3s ease;
+    mask-image:linear-gradient(to bottom, #000 0% 8%, transparent 8% 16%, #000 16% 24%, transparent 24% 32%, #000 32% 40%, transparent 40% 48%, #000 48% 56%, transparent 56% 64%, #000 64% 72%, transparent 72% 80%, #000 80% 88%, transparent 88% 96%, #000 96% 100%);
+    -webkit-mask-image:linear-gradient(to bottom, #000 0% 8%, transparent 8% 16%, #000 16% 24%, transparent 24% 32%, #000 32% 40%, transparent 40% 48%, #000 48% 56%, transparent 56% 64%, #000 64% 72%, transparent 72% 80%, #000 80% 88%, transparent 88% 96%, #000 96% 100%);
+    mask-size:100% 200%;mask-position:0% 0%;
+    -webkit-mask-size:100% 200%;-webkit-mask-position:0% 0%;
+  }
+  .motion-stripe .unit.active .unit-fold-layer{
+    mask-position:0% 100%;-webkit-mask-position:0% 100%;opacity:0;
+  }
+  .motion-stripe .unit-expanded-layer{
+    transition:mask-position .6s cubic-bezier(.32,.72,0,1) .05s, opacity .35s ease .05s;
+    mask-image:linear-gradient(to bottom, #000 0% 8%, transparent 8% 16%, #000 16% 24%, transparent 24% 32%, #000 32% 40%, transparent 40% 48%, #000 48% 56%, transparent 56% 64%, #000 64% 72%, transparent 72% 80%, #000 80% 88%, transparent 88% 96%, #000 96% 100%);
+    -webkit-mask-image:linear-gradient(to bottom, #000 0% 8%, transparent 8% 16%, #000 16% 24%, transparent 24% 32%, #000 32% 40%, transparent 40% 48%, #000 48% 56%, transparent 56% 64%, #000 64% 72%, transparent 72% 80%, #000 80% 88%, transparent 88% 96%, #000 96% 100%);
+    mask-size:100% 200%;mask-position:0% 100%;
+    -webkit-mask-size:100% 200%;-webkit-mask-position:0% 100%;
+    opacity:0;
+  }
+  .motion-stripe .unit.active .unit-expanded-layer{
+    mask-position:0% 0%;-webkit-mask-position:0% 0%;opacity:1;
+  }
+
+
+  .hero{
+    height:196px;width:100%;position:absolute;
+    top:48px;left:0;right:0;
+    overflow:hidden;background:transparent;
+    transition:height .7s cubic-bezier(.25, .46, .45, .94);
+    /* Figma 원본대로: top:48px, height:196px
+       전체 카드 높이: 244px (title 48px + hero 196px) */
+  }
+  /* 타이틀바 색상으로 hero 최상단 덮어 sub-pixel 갭 제거 */
+  .hero-top-blend{
+    display:none;
+  }
+  /* edge는 196px, middle은 192px */
+  .hero.middle{height:192px;}
+  .hero-img{
+    position:absolute;inset:0;width:100%;height:100%;
+    object-fit:cover;display:block;
+  }
+  /* Figma exact positioning per variant - 정수 픽셀로 변환 */
+  .hero-img-2{
+    position:absolute;left:0;top:-12px;width:343px;height:329px;
+    object-fit:cover;display:block;
+  }
+  .hero-bg-cover{
+    position:absolute;inset:0;width:343px;height:100%;
+    object-fit:cover;display:block;
+  }
+  .hero-img-bg{
+    position:absolute;left:0;top:-59px;width:343px;height:343px;
+    object-fit:cover;display:block;
+  }
+  .hero-img-5-top{
+    position:absolute;left:0;top:-23px;width:343px;height:391px;
+    object-fit:cover;display:block;
+  }
+  .hero-clip{
+    position:absolute;inset:0;overflow:hidden;
+    border-radius:0 0 10px 10px;
+  }
+  .hero-overlay{
+    position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,
+      rgba(0,0,0,0) 50.109%,
+      rgba(0,0,0,0.3) 71.663%,
+      rgba(0,0,0,0.3) 100%);
+  }
+  .hero-overlay-strong{
+    background:linear-gradient(180deg,
+      rgba(0,0,0,0) 50.109%,
+      rgba(0,0,0,0.4) 71.663%,
+      rgba(0,0,0,0.4) 100%);
+  }
+  .hero-desc{
+    position:absolute;left:18px;top:142px;width:291px;
+    font-family:'SF Pro','SF Pro Text',sans-serif;
+    font-weight:700;font-size:13px;line-height:19px;
+    color:rgba(255,255,255,0.9);
+    text-shadow:0 0 1px rgba(0,0,0,0.5);
+    font-variation-settings:'wdth' 100;
+    white-space:pre-line;
+    z-index:1;
+  }
+
+  /* Card Header (above the card) */
+  .card-header{
+    margin-bottom:6px; /* 타이틀 ↔ 카드 마진 6pt */
+    font-family:'SF Pro Text',sans-serif;
+    font-weight:700;
+    font-size:16.5px;
+    line-height:normal;
+    color:#212126;
+    letter-spacing:-0.33px;
+  }
+
+  /* ─── Controls ─── */
+  .controls{
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+    display:flex;gap:6px;align-items:center;
+    background:rgba(255,255,255,.06);
+    padding:8px;border-radius:24px;backdrop-filter:blur(10px);
+    border:1px solid rgba(255,255,255,.05);z-index:100;
+  }
+  .ctl-label{
+    color:rgba(255,255,255,.4);font-size:10px;font-weight:700;
+    letter-spacing:1.2px;padding:0 8px;
+  }
+  .ctl-btn{
+    min-width:36px;height:32px;padding:0 12px;border-radius:18px;
+    border:none;cursor:pointer;
+    background:transparent;color:rgba(255,255,255,.5);
+    font-size:11px;font-weight:700;letter-spacing:.5px;
+    transition:all .2s ease;font-family:inherit;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .ctl-btn.active{background:#fff;color:#111;}
+  .ctl-btn:hover:not(.active){color:rgba(255,255,255,.9);background:rgba(255,255,255,.04);}
+  .ctl-divider{width:1px;height:18px;background:rgba(255,255,255,.1);margin:0 2px;}
+
+  /* ─── Spec Panel (우측) ─── */
+  .spec-panel{
+    width:700px;flex-shrink:0;
+    color:rgba(255,255,255,.85);
+    font-family:'SF Pro Text','SF Pro','Hiragino Sans','Yu Gothic',sans-serif;
+    font-size:12px;line-height:1.55;
+    padding-top:0;
+  }
+  .spec-panel h2{
+    font-size:14px;font-weight:700;letter-spacing:.5px;
+    color:#fff;margin-bottom:4px;
+  }
+  .spec-panel .spec-sub{
+    font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;
+    color:rgba(255,255,255,.4);font-weight:700;margin-bottom:14px;
+  }
+  .spec-tabs{
+    display:inline-flex;gap:2px;
+    background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.06);
+    border-radius:8px;padding:2px;
+    margin-bottom:4px;
+  }
+  .spec-panel .spec-tabs + h3{margin-top:40px;}
+  .spec-tab{
+    padding:5px 14px;border-radius:6px;
+    font-size:10.5px;letter-spacing:.8px;font-weight:700;
+    color:rgba(255,255,255,.45);
+    background:transparent;border:none;cursor:pointer;
+    font-family:inherit;
+    transition:all .2s ease;
+  }
+  .spec-tab.active{background:#fff;color:#111;}
+  .spec-tab:hover:not(.active){color:rgba(255,255,255,.85);}
+  .spec-panel h3{
+    font-size:15px;font-weight:700;letter-spacing:-.2px;
+    color:#fff;
+    margin:28px 0 11px;
+  }
+  .spec-panel > h3:first-child{margin-top:0;}
+  .spec-table-wrap{
+    border-radius:8px;
+    overflow:hidden;
+  }
+  .spec-note{
+    font-size:11px;color:rgba(255,255,255,.45);
+    margin-bottom:14px;letter-spacing:.1px;
+  }
+
+  /* Timeline visualization */
+  .spec-timeline{
+    display:flex;flex-direction:column;gap:6px;
+    margin-top:4px;
+  }
+  .spec-timeline-group{
+    font-size:10px;letter-spacing:.3px;
+    color:rgba(255,255,255,.4);
+    margin:10px 0 4px;
+  }
+  .spec-timeline-row{
+    display:grid;grid-template-columns:110px 1fr;
+    align-items:center;gap:10px;
+    font-size:10.5px;
+  }
+  .spec-timeline-label{
+    color:rgba(255,255,255,.85);font-weight:600;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .spec-timeline-track{
+    position:relative;height:16px;
+    background:rgba(255,255,255,.04);
+    border-radius:3px;
+  }
+  .spec-timeline-bar{
+    position:absolute;top:0;bottom:0;
+    background:rgba(255,255,255,.55);
+    border-radius:3px;
+    display:flex;align-items:center;
+  }
+  .spec-timeline-bar-label{
+    position:absolute;left:6px;top:50%;transform:translateY(-50%);
+    font-size:9px;color:rgba(0,0,0,.7);font-weight:600;
+    white-space:nowrap;
+    pointer-events:none;
+  }
+  .spec-timeline-bar.delay-mark::before{
+    content:"";position:absolute;
+    left:-1px;top:50%;transform:translateY(-50%);
+    width:1px;height:10px;background:rgba(255,255,255,.4);
+  }
+  .spec-timeline-axis{
+    display:grid;grid-template-columns:110px 1fr;
+    gap:10px;margin-top:8px;
+  }
+  .spec-timeline-axis-marks{
+    position:relative;height:14px;
+    border-top:1px solid rgba(255,255,255,.1);
+    padding-top:4px;
+  }
+  .spec-timeline-axis-mark{
+    position:absolute;top:4px;
+    font-size:9px;color:rgba(255,255,255,.35);
+    transform:translateX(-50%);
+  }
+  .spec-timeline-axis-mark:last-child{transform:translateX(-100%);}
+  .spec-timeline-axis-mark:first-child{transform:translateX(0);}
+  .spec-panel .spec-meta{
+    display:flex;flex-direction:column;gap:4px;
+    background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.06);
+    border-radius:8px;padding:10px 12px;
+    font-size:11.5px;
+    margin-bottom:10px;
+  }
+  .spec-panel .spec-meta span{color:rgba(255,255,255,.5);margin-right:6px;}
+  .spec-table{
+    width:100%;border-collapse:collapse;
+    font-size:10.5px;
+    table-layout:fixed;
+    margin-top:6px;
+  }
+  .spec-table .col-group{width:120px;}
+  .spec-table .col-element{width:105px;}
+  .spec-table .col-delay{width:70px;}
+  .spec-table .col-duration{width:80px;}
+  .spec-table th, .spec-table td{
+    padding:10px 14px;text-align:left;
+    border:1px solid rgba(255,255,255,.08);
+    vertical-align:middle;
+    white-space:nowrap;
+  }
+  .spec-table thead th{
+    background:rgba(255,255,255,.04);
+    font-weight:700;
+    padding-top:11px;padding-bottom:11px;
+  }
+  .spec-table th:nth-child(2),
+  .spec-table td.k{
+    padding-left:14px;
+  }
+  .spec-table th{
+    font-size:9.5px;letter-spacing:.5px;text-transform:uppercase;
+    color:rgba(255,255,255,.4);font-weight:700;
+  }
+  .spec-table td{color:rgba(255,255,255,.8);}
+  .spec-table td.k{color:rgba(255,255,255,.95);font-weight:600;}
+  .spec-table td.spec-group-cell{
+    font-size:11px;letter-spacing:.2px;
+    color:rgba(255,255,255,.7);font-weight:600;
+    vertical-align:top;
+    padding:10px 12px;
+    white-space:nowrap;
+  }
+  .spec-group-cell .group-main{
+    display:inline;
+    font-size:11px;font-weight:600;
+    color:rgba(255,255,255,.85);
+  }
+  .spec-group-cell .group-sub{
+    display:inline;
+    font-size:10px;font-weight:500;
+    color:rgba(255,255,255,.45);
+    margin-left:6px;
+    letter-spacing:.1px;
+  }
+  .spec-table code{
+    font-family:'SF Mono','Menlo',monospace;font-size:10px;
+    color:rgba(255,255,255,.7);
+  }
+  .spec-quote{
+    font-size:11.5px;line-height:1.6;
+    color:rgba(255,255,255,.7);
+    padding:10px 12px;border-left:2px solid rgba(255,255,255,.2);
+    background:rgba(255,255,255,.03);
+    border-radius:0 6px 6px 0;
+  }
+  .spec-list{list-style:none;padding:0;margin:0;}
+  .spec-list li{
+    font-size:11.5px;line-height:1.55;
+    padding-left:14px;position:relative;
+    margin-bottom:6px;color:rgba(255,255,255,.75);
+  }
+  .spec-list li::before{
+    content:"";position:absolute;left:0;top:8px;
+    width:4px;height:4px;border-radius:50%;
+    background:rgba(255,255,255,.4);
+  }
+  .spec-list-tight{margin-top:10px;}
+  .spec-list-tight li{font-size:10.5px;color:rgba(255,255,255,.6);}
+  .spec-list-tight li code{font-size:9.5px;}
+  .spec-easing-label{
+    color:rgba(255,255,255,.95);font-weight:600;
+    font-size:11.5px;margin-bottom:3px;
+  }
+
+  /* ─── 1번 타이틀 슬라이드 인 애니메이션 ─── */
+  .motion-base .unit:first-child .expanded-rank{
+    animation:textSlideIn .5s cubic-bezier(.4, 0, .2, 1) .3s both;
+  }
+  .motion-base .unit:first-child .expanded-title-text{
+    animation:textSlideIn .5s cubic-bezier(.4, 0, .2, 1) .45s both;
+  }
+  @keyframes textSlideIn{
+    from{opacity:0;transform:translateX(-10px);}
+    to{opacity:1;transform:translateX(0);}
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const RANKS = [
+  {
+    id: 1,
+    title: "BTS完全体復活",
+    desc: "兵役完了から世界へ7人完全体で帰還、Netflix独占ライブ&ワールドツアー始動",
+    titleBg: "rgb(146, 0, 0)",
+    hero: "images/top5/hero-1.png",
+  },
+  {
+    id: 2,
+    title: "WBC 大谷vsトラウト再来",
+    desc: "トラウト空振りスライダー再注目 WBC2026再戦の可能性",
+    titleBg: "rgb(24, 89, 73)",
+    hero: "images/top5/hero-2.png",
+  },
+  {
+    id: 3,
+    title: "出口夏希VOCE 6月号 単独表紙",
+    desc: "実は大の美容好き 撮影舞台裏で本音を語る、透明感ルックの単独表紙",
+    titleBg: "rgb(55, 127, 185)",
+    hero: "images/top5/hero-3.png",
+  },
+  {
+    id: 4,
+    title: "梅田サイファー HAPPY RETENTION",
+    foldTitle: "梅田サイファー HAPPY RETENTI...",
+    desc: "メジャー3rd『HAPPY RETENTION』9/24発売、47都道府県をめぐる長期ツアー始動",
+    titleBg: "rgb(110, 93, 65)",
+    hero: "images/top5/hero-4.png",
+    heroBg: "images/top5/hero-4-bg.png",
+    heroBg2: "images/top5/hero-4-bg2.png",
+    layered: true,
+    strongOverlay: true,
+  },
+  {
+    id: 5,
+    title: "LISA グラミー12部門",
+    desc: "Alter Ego・Born Again・Moonlit Floor等12部門公式エントリー",
+    titleBg: "rgb(45, 67, 114)",
+    hero: "images/top5/hero-5.png",
+    heroBg: "images/top5/hero-5-bg.png",
+    heroBg2: "images/top5/hero-5-bg2.png",
+    layered: true,
+    fiveTop: true,
+    strongOverlay: true,
+  },
+];
+
+const titleBgWithOverlay = (color) =>
+  `linear-gradient(90deg, rgba(0,0,0,0.2), rgba(0,0,0,0.2)), linear-gradient(90deg, ${color}, ${color})`;
+
+// 20% 검정 오버레이 적용한 실제 렌더 색상 계산 (sub-pixel 갭 box-shadow용)
+const blendOverlay = (color) => {
+  const m = color.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+  if (!m) return color;
+  const r = Math.round(parseInt(m[1]) * 0.8);
+  const g = Math.round(parseInt(m[2]) * 0.8);
+  const b = Math.round(parseInt(m[3]) * 0.8);
+  return `rgb(${r},${g},${b})`;
+};
+
+const FoldLayer = ({rank}) => (
+  <div className="unit-fold-layer">
+    <div className="fold-row-content">
+      <div className="left">
+        <div className="fold-rank">{rank.id}</div>
+        <div className="fold-title-text">{rank.foldTitle || rank.title}</div>
+      </div>
+      <div className="right">
+        <div className="fold-thumb">
+          <img src={rank.hero} alt=""/>
+        </div>
+        <div className="chevron">
+          <svg viewBox="0 0 8 5" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M1 1 L4 4 L7 1" stroke="rgba(0,0,0,0.4)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+    <div className="fold-divider"/>
+  </div>
+);
+
+const ExpandedLayer = ({rank, motionBg}) => {
+  const isEdge = rank.id === 1 || rank.id === 5;
+  const bgStyle = motionBg ? {height: isEdge ? '244px' : '240px', background: rank.titleBg} : {height: isEdge ? '244px' : '240px'};
+  return (
+  <div className="unit-expanded-layer">
+    <div className="expanded" style={bgStyle}>
+      <div className="expanded-title" style={{background: titleBgWithOverlay(rank.titleBg)}}>
+        <div className="expanded-title-inner">
+          <div className="expanded-rank">{rank.id}</div>
+          <div className="expanded-title-text">{rank.title}</div>
+        </div>
+      </div>
+      <div className={`hero ${(rank.id === 1 || rank.id === 5) ? "edge" : "middle"}`} style={{background: rank.titleBg}}>
+        {rank.id === 1 && <img className="hero-img" src={rank.hero} alt=""/>}
+        {rank.id === 2 && (
+          <div className="hero-clip">
+            <img className="hero-img-2" src={rank.hero} alt=""/>
+          </div>
+        )}
+        {rank.id === 3 && <img className="hero-img" src={rank.hero} alt=""/>}
+        {rank.id === 4 && (
+          <>
+            <div className="hero-clip"><img className="hero-img-bg" src={rank.heroBg} alt=""/></div>
+            <img className="hero-bg-cover" src={rank.heroBg2} alt=""/>
+            <img className="hero-img" src={rank.hero} alt=""/>
+          </>
+        )}
+        {rank.id === 5 && (
+          <>
+            <div className="hero-clip"><img className="hero-img-bg" src={rank.heroBg} alt=""/></div>
+            <img className="hero-bg-cover" src={rank.heroBg2} alt=""/>
+            <div className="hero-clip"><img className="hero-img-5-top" src={rank.hero} alt=""/></div>
+          </>
+        )}
+        <div className={`hero-overlay ${rank.strongOverlay?"hero-overlay-strong":""}`}/>
+        <div className="hero-desc">{rank.desc}</div>
+      </div>
+    </div>
+  </div>
+  );
+};
+
+const Card = ({activeId, withMorph, motionBg}) => {
+  const getMorphStyle = (r) => {
+    if (!withMorph) return null;
+    const isActive = activeId === r.id;
+    // fold 썸네일 위치: right에서 18px+9px+4px=31px, top 10px+7px=17px, 크기 40x23
+    // expanded hero 위치: top 48px (타이틀 아래), edge 196px / middle 192px
+    const foldPos = { top: (r.id - 1) * 49 + 17, left: 272, width: 40, height: 23, borderRadius: '4px' };
+    const expandPos = {
+      top: (r.id - 1) * 49 + 48,
+      left: 0,
+      width: 343,
+      height: r.id === 1 || r.id === 5 ? 196 : 192,
+      borderRadius: '0 0 10px 10px'
+    };
+    return isActive ? expandPos : foldPos;
+  };
+
+  return (
+  <div className="card">
+    {withMorph && (
+      <div className="morph-overlay">
+        {RANKS.map(r => {
+          const style = getMorphStyle(r);
+          return activeId === r.id ? (
+            <div key={r.id} className="morph-image" style={style}>
+              <img src={r.hero} alt=""/>
+            </div>
+          ) : null;
+        })}
+      </div>
+    )}
+    {RANKS.map(r => {
+      const isActive = activeId === r.id;
+      const isEdge = r.id === 1 || r.id === 5;
+      const isBeforeActive = r.id === activeId - 1;
+      const isLastUnit = r.id === 5;
+      const cls = [
+        "unit",
+        `unit-${r.id}`,
+        isActive ? "active" : "",
+        isActive && isEdge ? "edge" : "",
+        isActive && !isEdge ? "middle" : "",
+        isBeforeActive && !isActive ? "before-active" : "",
+        isLastUnit ? "last-unit" : "",
+      ].filter(Boolean).join(" ");
+      return (
+        <div key={r.id} className={cls}>
+          <FoldLayer rank={r}/>
+          <ExpandedLayer rank={r} motionBg={motionBg}/>
+        </div>
+      );
+    })}
+  </div>
+  );
+};
+
+const Phone = ({activeId, label, motionClass, withMorph, motionBg, fullSize, firstView}) => {
+  const stageClass = firstView ? "stage-first" : (fullSize ? "stage-full" : "stage");
+  const innerClass = firstView ? "stage-first-inner" : (fullSize ? "stage-full-inner" : "stage-inner");
+  const labelClass = firstView ? "stage-first-label" : (fullSize ? "stage-full-label" : "stage-label");
+  return (
+  <div className={stageClass}>
+    <div className={innerClass}>
+      {label && <div className={labelClass}>{label}</div>}
+      <div className={`phone ${motionClass||""}`}>
+        <div className="feed">
+          <img className="ui-top" src="images/top5/ui-top.png" alt=""/>
+          <div className="scroll-content">
+            <div className="ui-middle"><img src="images/top5/ui-middle.png" alt=""/></div>
+            <div className="card-wrap">
+              <div className="card-header">
+                知らなきゃ話題に乗れないTop 5
+              </div>
+              <Card activeId={activeId} withMorph={withMorph} motionBg={motionBg}/>
+            </div>
+            <div className="ui-bottom"><img src="images/top5/ui-bottom.png" alt=""/></div>
+          </div>
+        </div>
+        <div className="bottom-nav">
+          <img src="images/top5/ui-nav.png" alt=""/>
+        </div>
+      </div>
+    </div>
+  </div>
+  );
+};
+
+const SPEC_CONTENT = {
+  coreHead: "Motion (Expand → Fold)",
+  coreCols: ["Element", "Value", "Delay", "Duration"],
+  core: [
+    { group: "List", rows: [
+      ["Mask", "list expand height (244) → list fold height (49)", "0", "800ms"],
+    ]},
+    { group: "List", sub: "expand", rows: [
+      ["Layer", "opacity 0 → 1", "150ms", "400ms"],
+      ["Rank", "translateX −10 → 0 / opacity 0 → 1", "300ms", "500ms"],
+      ["Title", "translateX −10 → 0 / opacity 0 → 1", "450ms", "500ms"],
+    ]},
+    { group: "List", sub: "fold", rows: [
+      ["Title text", "scale 1 → 1.15", "0", "700ms"],
+      ["Rank number", "scale 1 → 1.33", "0", "700ms"],
+      ["Thumbnail", "opacity 1 → 0", "0", "400ms"],
+    ]},
+  ],
+  easingHead: "Easing",
+  easing: [
+    { group: "List", rows: [
+      ["Mask", "cubic-bezier(0, 0, .2, 1)"],
+    ]},
+    { group: "List", sub: "expand", rows: [
+      ["Layer", "cubic-bezier(.4, 0, .2, 1)"],
+      ["Rank", "cubic-bezier(.4, 0, .2, 1)"],
+      ["Title", "cubic-bezier(.4, 0, .2, 1)"],
+    ]},
+    { group: "List", sub: "fold", rows: [
+      ["Title text", "cubic-bezier(.34, 1.15, .64, 1)"],
+      ["Rank number", "cubic-bezier(.34, 1.15, .64, 1)"],
+      ["Thumbnail", "cubic-bezier(.4, 0, .2, 1)"],
+    ]},
+  ],
+};
+
+const computeSpans = (values) => {
+  const spans = new Array(values.length).fill(0);
+  let i = 0;
+  while (i < values.length) {
+    let j = i + 1;
+    while (j < values.length && values[j] === values[i]) j++;
+    spans[i] = j - i;
+    i = j;
+  }
+  return spans;
+};
+
+const SpecPanel = () => {
+  const c = SPEC_CONTENT;
+  return (
+    <div className="spec-panel">
+      <h3>{c.coreHead}</h3>
+      <div className="spec-table-wrap">
+      <table className="spec-table">
+        <colgroup>
+          <col className="col-group"/>
+          <col className="col-element"/>
+          <col/>
+          <col className="col-delay"/>
+          <col className="col-duration"/>
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Group</th>
+            {c.coreCols.map((col,i)=><th key={i}>{col}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {c.core.flatMap((g,gi) => {
+            const valSpans = computeSpans(g.rows.map(r => r[1]));
+            return g.rows.map((row,ri) => (
+              <tr key={`${gi}-${ri}`}>
+                {ri === 0 && (
+                  <td className="spec-group-cell" rowSpan={g.rows.length}>
+                    <div className="group-main">{g.group}</div>
+                    {g.sub && <div className="group-sub">{g.sub}</div>}
+                  </td>
+                )}
+                <td className="k">{row[0]}</td>
+                {valSpans[ri] > 0 && <td rowSpan={valSpans[ri]}>{row[1]}</td>}
+                <td>{row[2]}</td>
+                <td>{row[3]}</td>
+              </tr>
+            ));
+          })}
+        </tbody>
+      </table>
+      </div>
+
+      <h3>{c.easingHead}</h3>
+      <div className="spec-table-wrap">
+      <table className="spec-table">
+        <colgroup>
+          <col className="col-group"/>
+          <col className="col-element"/>
+          <col/>
+        </colgroup>
+        <thead>
+          <tr><th>Group</th><th>Element</th><th>Value</th></tr>
+        </thead>
+        <tbody>
+          {c.easing.flatMap((g,gi) => {
+            const valSpans = computeSpans(g.rows.map(r => r[1]));
+            return g.rows.map((row,ri) => (
+              <tr key={`${gi}-${ri}`}>
+                {ri === 0 && (
+                  <td className="spec-group-cell" rowSpan={g.rows.length}>
+                    <div className="group-main">{g.group}</div>
+                    {g.sub && <div className="group-sub">{g.sub}</div>}
+                  </td>
+                )}
+                <td className="k">{row[0]}</td>
+                {valSpans[ri] > 0 && <td rowSpan={valSpans[ri]}><code>{row[1]}</code></td>}
+              </tr>
+            ));
+          })}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  );
+};
+
+const App = () => {
+  const [activeId, setActiveId] = useState(1);
+  const [speed, setSpeed] = useState(3000);  // 기본 3000ms
+  const [paused, setPaused] = useState(false);
+  const [recording, setRecording] = useState(false);
+
+  // 1 → 2 → 3 → 4 → 5 → 1 풀 사이클
+  useEffect(() => {
+    if (paused) return;
+    const t = setTimeout(() => {
+      setActiveId(r => r >= 5 ? 1 : r + 1);
+    }, speed);
+    return () => clearTimeout(t);
+  }, [activeId, speed, paused]);
+
+  const goTo = (id) => { setActiveId(id); setPaused(true); };
+
+  // 스크롤 동기화
+  useEffect(() => {
+    const scrollContents = document.querySelectorAll('.scroll-content');
+    if (scrollContents.length < 2) return;
+
+    let syncSource = null;
+
+    const handleScroll = (e) => {
+      if (syncSource && syncSource !== e.target) return;
+      syncSource = e.target;
+
+      const scrollTop = e.target.scrollTop;
+
+      scrollContents.forEach(el => {
+        if (el !== e.target) {
+          el.scrollTop = scrollTop;
+        }
+      });
+    };
+
+    const handleScrollEnd = () => {
+      syncSource = null;
+    };
+
+    scrollContents.forEach(el => {
+      el.addEventListener('scroll', handleScroll, { passive: true });
+      el.addEventListener('scrollend', handleScrollEnd, { passive: true });
+    });
+
+    return () => {
+      scrollContents.forEach(el => {
+        el.removeEventListener('scroll', handleScroll);
+        el.removeEventListener('scrollend', handleScrollEnd);
+      });
+    };
+  }, []);
+
+  const recordVideo = async (phoneIndex) => {
+    setRecording(true);
+    setPaused(true);
+    setActiveId(1);
+    document.body.classList.add('hide-cursor');
+
+    await new Promise(r => setTimeout(r, 1000));
+
+    const phones = document.querySelectorAll('.phone');
+    const phone = phones[phoneIndex];
+    if (!phone) {
+      alert('Phone element not found');
+      setRecording(false);
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const rect = phone.getBoundingClientRect();
+    canvas.width = rect.width * 2;
+    canvas.height = rect.height * 2;
+    canvas.style.display = 'none';
+    document.body.appendChild(canvas);
+
+    const stream = canvas.captureStream(60);
+    const mediaRecorder = new MediaRecorder(stream, {
+      mimeType: 'video/webm;codecs=vp9',
+      videoBitsPerSecond: 8000000
+    });
+
+    const chunks = [];
+    mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const names = ['M14-TextMorph-1st', 'M14-TextMorph-Full', 'M14B-CenterExpand-1st', 'M14B-CenterExpand-Full'];
+      a.download = `${names[phoneIndex] || 'video'}.webm`;
+      a.click();
+      URL.revokeObjectURL(url);
+      document.body.removeChild(canvas);
+      document.body.classList.remove('hide-cursor');
+      setRecording(false);
+      setPaused(false);
+    };
+
+    mediaRecorder.start();
+
+    const captureFrame = async () => {
+      const canvasImg = await html2canvas(phone, {
+        backgroundColor: null,
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false
+      });
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(canvasImg, 0, 0, canvas.width, canvas.height);
+    };
+
+    setPaused(false);
+    let currentId = 1;
+    const cycleDuration = speed * 5;
+    const startTime = Date.now();
+
+    const recordLoop = setInterval(async () => {
+      await captureFrame();
+      const elapsed = Date.now() - startTime;
+
+      if (elapsed >= cycleDuration + 500) {
+        clearInterval(recordLoop);
+        mediaRecorder.stop();
+      }
+    }, 1000 / 60);
+
+    setTimeout(() => {
+      if (mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      }
+    }, cycleDuration + 1000);
+  };
+
+  return (
+    <>
+      <div className="row-wrap">
+        <Phone activeId={activeId} motionClass="motion-base motion-textmorph" firstView={true}/>
+        <SpecPanel/>
+      </div>
+      <div className="controls">
+        <span className="ctl-label">SPEED</span>
+        <button className={`ctl-btn ${speed===3000?"active":""}`} onClick={()=>setSpeed(3000)}>3s</button>
+        <button className={`ctl-btn ${speed===3500?"active":""}`} onClick={()=>setSpeed(3500)}>3.5s</button>
+        <button className={`ctl-btn ${speed===4000?"active":""}`} onClick={()=>setSpeed(4000)}>4s</button>
+        <span className="ctl-divider"/>
+        <button className={`ctl-btn ${!paused?"active":""}`} onClick={()=>setPaused(false)} title="재생">PLAY</button>
+        <button className={`ctl-btn ${paused?"active":""}`} onClick={()=>setPaused(true)} title="정지">PAUSE</button>
+        <span className="ctl-divider"/>
+        <span className="ctl-label">JUMP</span>
+        {[1,2,3,4,5].map(n => (
+          <button key={n} className={`ctl-btn ${activeId===n?"active":""}`} onClick={()=>goTo(n)}>{n}</button>
+        ))}
+        <span className="ctl-divider"/>
+        <button className="ctl-btn" onClick={()=>goTo(activeId<=1?5:activeId-1)} title="이전">‹</button>
+        <button className="ctl-btn" onClick={()=>goTo(activeId>=5?1:activeId+1)} title="다음">›</button>
+        <span className="ctl-divider"/>
+        <span className="ctl-label">DOWNLOAD</span>
+        <button className="ctl-btn" onClick={()=>recordVideo(0)} disabled={recording}>
+          {recording ? '...' : 'M14·1st'}
+        </button>
+      </div>
+    </>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
